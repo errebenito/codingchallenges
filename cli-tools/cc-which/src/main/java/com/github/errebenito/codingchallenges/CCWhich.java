@@ -20,7 +20,7 @@ public class CCWhich {
         commandPaths.forEach((command, path) -> {
             path.ifPresentOrElse(
                 System.out::println,
-                () -> System.err.println(command + " not found")
+                () -> System.err.println("ccwhich: no " + command + " in " + Arrays.toString(pathContents))
             );
         });
     }

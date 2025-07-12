@@ -92,8 +92,8 @@ public class CCWhichTest {
         assertAll("Verifying that commands are found/not found as expected",
             () -> assertTrue(stdout.contains("/usr/bin/ls"), "Expected command not found"),
             () -> assertTrue(stdout.contains("/usr/bin/python3"), "Expected command not found"),
-            () -> assertFalse(stdout.contains("go")),
-            () -> assertEquals("go not found", stderr, "Unexpected command found")
+            () -> assertFalse(stdout.contains("go"), "Unexpected command found"),
+            () -> assertTrue(stderr.contains("ccwhich: no go"), "Unexpected command found")
         );
     }
 
@@ -118,7 +118,7 @@ public class CCWhichTest {
 
         assertAll(
             () -> assertFalse(stdout.contains("fakecmd"), "Non-executable file should not be printed to stdout"),
-            () -> assertTrue(stderr.contains("fakecmd not found"), "Expected error message for fakecmd")
+            () -> assertTrue(stderr.contains("ccwhich: no fakecmd"), "Expected error message for fakecmd")
         );
     }
 
@@ -141,6 +141,6 @@ public class CCWhichTest {
         String stderr = errContent.toString().trim();
 
         assertFalse(stdout.contains("fakeDir"));
-        assertTrue(stderr.contains("fakeDir not found"));
+        assertTrue(stderr.contains("ccwhich: no fakeDir"));
     }
 }
