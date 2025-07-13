@@ -10,7 +10,8 @@ import java.util.Optional;
 
 public class CCWhich {
     private final List<String> commands = new ArrayList<>();
-    private final String[] pathContents = System.getenv("PATH").split(":");
+    private static final String PATH = System.getenv("PATH");
+    private final String[] pathContents = PATH.split(File.pathSeparator);
 
     void run(String[] args) {
         commands.addAll(Arrays.asList(args));
@@ -20,12 +21,12 @@ public class CCWhich {
         commandPaths.forEach((command, path) -> {
             path.ifPresentOrElse(
                 System.out::println,
-                () -> System.err.println("ccwhich: no " + command + " in (" + System.getenv("PATH") + ")")
+                () -> System.err.println("ccwhich: no " + command + " in (" + PATH + ")")
             );
         });
     }
 
-    Map<String, Optional<String>> resolveCommands() {
+    private Map<String, Optional<String>> resolveCommands() {
         Map<String, Optional<String>> commandPaths = new LinkedHashMap<>();
 
         for (String command : commands) {
