@@ -95,4 +95,40 @@ class CCWcTest {
         assertThrows(RuntimeException.class, () -> ccwc.run(arguments),
                 "Expected exception for missing file");
     }
+
+    @Test
+    @DisplayName("Verifies that passing the line count flag and a file produces the correct output")
+    void givenLineCountFlagAndFileArgumentsWhenProcessingFileThenShouldOutputLineCountAndFileName() {
+        String filePath = getTestFilePath("test.txt");
+        String[] arguments = {"-l", filePath};
+
+        CCWc ccwc = new CCWc();
+        FileCountResult result = ccwc.run(arguments);
+
+        String output = result.format();
+        
+        String[] parts = output.trim().split("\\s+");
+        int count = Integer.parseInt(parts[0]);
+
+        assertEquals(7145, count, "Expected line count not found");
+        assertTrue(parts[1].contains("test.txt"), "Expected file name not found");
+    }
+
+    @Test
+    @DisplayName("Verifies that passing the word count flag and a file produces the correct output")
+    void givenWordCountFlagAndFileArgumentsWhenProcessingFileThenShouldOutputWordCountAndFileName() {
+        String filePath = getTestFilePath("test.txt");
+        String[] arguments = {"-w", filePath};
+
+        CCWc ccwc = new CCWc();
+        FileCountResult result = ccwc.run(arguments);
+
+        String output = result.format();
+        
+        String[] parts = output.trim().split("\\s+");
+        int count = Integer.parseInt(parts[0]);
+
+        assertEquals(58164, count, "Expected line count not found");
+        assertTrue(parts[1].contains("test.txt"), "Expected file name not found");
+    }
 }

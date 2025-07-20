@@ -2,6 +2,8 @@ package com.github.errebenito.codingchallenges;
 
 import com.github.errebenito.codingchallenges.counters.ByteCounter;
 import com.github.errebenito.codingchallenges.counters.Counter;
+import com.github.errebenito.codingchallenges.counters.LineCounter;
+import com.github.errebenito.codingchallenges.counters.WordCounter;
 import com.github.errebenito.codingchallenges.options.CountOptions;
 import com.github.errebenito.codingchallenges.results.FileCountResult;
 
@@ -32,6 +34,12 @@ public class CCWc {
         for (String arg : args) {
             if ("-c".equals(arg)) {
                 options.addCounter("-c", new ByteCounter());
+            }
+            if ("-l".equals(arg)) {
+                options.addCounter("-l", new LineCounter());
+            }
+            if ("-w".equals(arg)) {
+                options.addCounter("-w", new WordCounter());
             }
         }
         return options;
