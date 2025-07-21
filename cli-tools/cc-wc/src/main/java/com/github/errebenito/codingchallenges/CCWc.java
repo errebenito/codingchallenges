@@ -1,6 +1,7 @@
 package com.github.errebenito.codingchallenges;
 
 import com.github.errebenito.codingchallenges.counters.ByteCounter;
+import com.github.errebenito.codingchallenges.counters.CharacterCounter;
 import com.github.errebenito.codingchallenges.counters.Counter;
 import com.github.errebenito.codingchallenges.counters.LineCounter;
 import com.github.errebenito.codingchallenges.counters.WordCounter;
@@ -18,30 +19,53 @@ public class CCWc {
         CountOptions options = parseArguments(args);
         File file = new File(args[args.length - 1]);
 
-        try (InputStream input = new FileInputStream(file)) {
-            for (Counter counter : options.getCounters()) {
+        for (Counter counter : options.getCounters()) {
+            try (InputStream input = new FileInputStream(file)) {
                 counter.count(input);
-                input.close();
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to read file: " + file.getPath(), e);
             }
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to read file: " + file.getPath(), e);
         }
+
         return new FileCountResult(file, options);
     }
 
     private CountOptions parseArguments(String[] args) {
         CountOptions options = new CountOptions();
-        for (String arg : args) {
-            if ("-c".equals(arg)) {
-                options.addCounter("-c", new ByteCounter());
-            }
-            if ("-l".equals(arg)) {
-                options.addCounter("-l", new LineCounter());
-            }
-            if ("-w".equals(arg)) {
-                options.addCounter("-w", new WordCounter());
+
+        if (args.length == 1) {
+            options.addCounter("-c", new ByteCounter());
+            options.addCounter("-w", new WordCounter());
+            options.addCounter("-l", new LineCounter());
+            return options;
+        } 
+
+        for (int i = 0; i < args.length - 1; i++) {
+            String arg = args[i];
+            switch (arg) {
+                case "-l":
+                    options.addCounter("-l", new LineCounter());
+                    break;
+                case "-w":
+                    options.addCounter("-w", new WordCounter());
+                    break;
+                case "-c":
+                    options.addCounter("-c", new ByteCounter());
+                    break;
+                case "-m":
+                    options.addCounter("-m", new CharacterCounter());
+                    break;
+                default:
+                    break;
             }
         }
+
+        if (options.getCounters().isEmpty()) {
+            options.addCounter("-c", new ByteCounter());
+            options.addCounter("-w", new WordCounter());
+            options.addCounter("-l", new LineCounter());
+        }
+
         return options;
     }
 

@@ -15,4 +15,12 @@ public class CountOptions {
     public Collection<Counter> getCounters() {
         return counterMap.values();
     }
+
+    public boolean hasOption(String option) {
+        return counterMap.containsKey(option);
+    }
+
+    public Counter getOptionCounter(String option) {
+        return counterMap.get(option);
+    }
 }
