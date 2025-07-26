@@ -1,5 +1,7 @@
 package com.github.errebenito.codingchallenges;
 
+import com.github.errebenito.codingchallenges.arguments.CliArguments;
+import com.github.errebenito.codingchallenges.arguments.FlagParser;
 import com.github.errebenito.codingchallenges.counter.CompositeCounter;
 import com.github.errebenito.codingchallenges.result.FileCountResult;
 
@@ -8,39 +10,15 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.util.HashSet;
 import java.util.Set;
 
 public class CCWc {
+    private final FlagParser parser = new FlagParser();
 
     public FileCountResult run(String[] args) {
-        Set<String> validFlags = Set.of("l", "w", "c", "m");
-        Set<String> flags = new HashSet<>();
-        File inputFile = new File("-"); 
-
-        for (int i = 0; i < args.length; i++) {
-            String arg = args[i];
-            if (!arg.startsWith("-")) {
-                inputFile = new File(arg);
-                break;
-            }
-            if (arg.equals("-")) {
-                inputFile = new File(arg);
-                break;
-            }
-
-            for (int j = 1; j < arg.length(); j++) {
-                String option = String.valueOf(arg.charAt(j));
-                if (!validFlags.contains(option)) {
-                    System.out.println("ccwc: invalid option -- '" + option + "'");
-                }
-                flags.add("-" + option);
-            }
-        }
-
-        if (flags.isEmpty()) {
-            flags.addAll(Set.of("-l", "-w", "-c"));
-        }
+        CliArguments cliArguments = parser.parse(args);
+        Set<String> flags = cliArguments.getFlags();
+        File inputFile = cliArguments.getInputFile();
 
         CompositeCounter counter = new CompositeCounter();
         try (InputStream input = inputFile.getPath().equals("-")
