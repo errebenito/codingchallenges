@@ -1,9 +1,9 @@
-package com.github.errebenito.codingchallenges.results;
+package com.github.errebenito.codingchallenges.result;
 
 import java.io.File;
 import java.util.Set;
 
-import com.github.errebenito.codingchallenges.counters.CompositeCounter;
+import com.github.errebenito.codingchallenges.counter.CompositeCounter;
 
 public class FileCountResult {
     private final File file;
