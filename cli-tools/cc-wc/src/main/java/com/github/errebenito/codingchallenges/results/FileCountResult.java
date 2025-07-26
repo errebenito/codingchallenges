@@ -1,36 +1,27 @@
 package com.github.errebenito.codingchallenges.results;
 
 import java.io.File;
+import java.util.Set;
 
-import com.github.errebenito.codingchallenges.options.CountOptions;
+import com.github.errebenito.codingchallenges.counters.CompositeCounter;
 
 public class FileCountResult {
     private final File file;
-    private final CountOptions options;
+    private final Set<String> flags;
+    private final CompositeCounter counter;
 
-    public FileCountResult(File file, CountOptions options) {
+    public FileCountResult(File file, Set<String> flags, CompositeCounter counter) {
         this.file = file;
-        this.options = options;
+        this.flags = flags;
+        this.counter = counter;
     }
 
     public String format() {
         StringBuilder sb = new StringBuilder();
-        if (options.hasOption("-l")) {
-            sb.append(options.getOptionCounter("-l").getCount());
-            sb.append(" ");
-        }
-        if (options.hasOption("-w")) {
-            sb.append(options.getOptionCounter("-w").getCount());
-            sb.append(" ");
-        }
-        if (options.hasOption("-c")) {
-            sb.append(options.getOptionCounter("-c").getCount());
-            sb.append(" ");
-        }
-        if (options.hasOption("-m")) {
-            sb.append(options.getOptionCounter("-m").getCount());
-            sb.append(" ");
-        }
+        if (flags.contains("-l")) sb.append(counter.getLineCount()).append(" ");
+        if (flags.contains("-w")) sb.append(counter.getWordCount()).append(" ");
+        if (flags.contains("-c")) sb.append(counter.getByteCount()).append(" ");
+        if (flags.contains("-m")) sb.append(counter.getCharacterCount()).append(" ");
         sb.append(file.getPath());
         return sb.toString();
     }

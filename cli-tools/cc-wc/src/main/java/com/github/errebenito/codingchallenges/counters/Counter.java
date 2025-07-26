@@ -5,5 +5,8 @@ import java.io.InputStream;
 
 public interface Counter {
     void count(InputStream input) throws IOException;
-    int getCount();
+    int getByteCount();
+    int getCharacterCount();
+    int getWordCount();
+    int getLineCount();
 }

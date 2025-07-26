@@ -4,223 +4,231 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URL;
-import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import com.github.errebenito.codingchallenges.results.FileCountResult;
 
 class CCWcTest {
-
-    private final PrintStream originalOut = System.out;
-    private ByteArrayOutputStream outContent;
-
-    @BeforeEach
-    void setUpStreams() {
-        outContent = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(outContent));
-    }
-
-    @AfterEach
-    void restoreStreams() {
-        System.setOut(originalOut);
-    }
+    private final CCWc ccwc = new CCWc();
 
     private String getTestFilePath(String filename) {
         URL resource = getClass().getClassLoader().getResource(filename);
-        assertNotNull(resource, filename + " not found");
+        assertNotNull(resource, "Test resource not found: " + filename);
         return Paths.get(URI.create(resource.toString())).toString();
     }
 
-    @Test
-    @DisplayName("Verifies that passing the byte count flag and a file produces the correct output")
-    void givenByteCountFlagAndFileArgumentsWhenProcessingFileThenShouldOutputByteCountAndFileName() {
-        String filePath = getTestFilePath("test.txt");
-        String[] arguments = {"-c", filePath};
-
-        CCWc ccwc = new CCWc();
-        FileCountResult result = ccwc.run(arguments);
-
-        String output = result.format();
+    @ParameterizedTest
+    @MethodSource("getFlagsAndCountsForFileArgument")
+    @DisplayName("Verifies that the flags work")
+    void givenFileAndCountArgumentsWhenCountingThenShouldOuputFilenameAndCorrectCount(String flag, String expectedCount) {
+        String path = getTestFilePath("test.txt");
         
-        String[] parts = output.trim().split("\\s+");
-        int count = Integer.parseInt(parts[0]);
-
-        assertEquals(342190, count, "Expected byte count not found");
-        assertTrue(parts[1].contains("test.txt"), "Expected file name not found");
-    }
-
-    @Test
-    @DisplayName("Verifies that direct invocation works")
-    void givenByteCountFlagAndFileArgumentsWhenCallingMainDirectlyThenShouldOutputByteCountAndFileName() {
-        String filePath = getTestFilePath("test.txt");
-        String[] arguments = {"-c", filePath};
-
-        CCWc.main(arguments);
-
-        String stdout = outContent.toString().trim();
-        assertTrue(stdout.contains("342190"), "Expected byte count not found");
-        assertTrue(stdout.contains("test.txt"), "Expected file name not found");
-    }
-
-    @Test
-    void givenOnlyByteCountFlagArgumentWhenProcessingFileThenShouldThrow() {
-        String[] arguments = {"-c"};
-        CCWc ccwc = new CCWc();
-
-        assertThrows(RuntimeException.class, () -> ccwc.run(arguments),
-                "Expected exception for missing file");
-    }
-
-    @Test
-    @DisplayName("Verifies that passing the line count flag and a file produces the correct output")
-    void givenLineCountFlagAndFileArgumentsWhenProcessingFileThenShouldOutputLineCountAndFileName() {
-        String filePath = getTestFilePath("test.txt");
-        String[] arguments = {"-l", filePath};
-
-        CCWc ccwc = new CCWc();
-        FileCountResult result = ccwc.run(arguments);
-
-        String output = result.format();
+        FileCountResult result = ccwc.run(new String[]{flag, path});
         
-        String[] parts = output.trim().split("\\s+");
-        int count = Integer.parseInt(parts[0]);
-
-        assertEquals(7145, count, "Expected line count not found");
-        assertTrue(parts[1].contains("test.txt"), "Expected file name not found");
+        String[] parts = result.format().split(" ");
+        assertEquals(expectedCount, parts[0]);
+        assertTrue(parts[1].endsWith("test.txt"));
     }
 
-    @Test
-    @DisplayName("Verifies that passing the word count flag and a file produces the correct output")
-    void givenWordCountFlagAndFileArgumentsWhenProcessingFileThenShouldOutputWordCountAndFileName() {
-        String filePath = getTestFilePath("test.txt");
-        String[] arguments = {"-w", filePath};
-
-        CCWc ccwc = new CCWc();
-        FileCountResult result = ccwc.run(arguments);
-
-        String output = result.format();
-        
-        String[] parts = output.trim().split("\\s+");
-        int count = Integer.parseInt(parts[0]);
-
-        assertEquals(58164, count, "Expected word count not found");
-        assertTrue(parts[1].contains("test.txt"), "Expected file name not found");
-    }
-
-    @Test
-    @DisplayName("Verifies that passing the character count flag and a file produces the correct output")
-    void givenCharacterCountFlagAndFileArgumentsWhenProcessingFileThenShouldOutputCharacterCountAndFileName() {
-        String filePath = getTestFilePath("test.txt");
-        String[] arguments = {"-m", filePath};
-
-        CCWc ccwc = new CCWc();
-        FileCountResult result = ccwc.run(arguments);
-
-        String output = result.format();
-        
-        String[] parts = output.trim().split("\\s+");
-        int count = Integer.parseInt(parts[0]);
-
-        assertEquals(339292, count, "Expected character count not found");
-        assertTrue(parts[1].contains("test.txt"), "Expected file name not found");
-    }
-
-    @Test
-    @DisplayName("Verifies that multibyte characters are parsed correctly")
-    void givenCharacterCountFlagAndFileWithMultiByteCharactersArgumentsWhenProcessingFileThenShouldOutputCharacterCountAndFileName() {
-        String filePath = getTestFilePath("test2.txt");
-        String[] arguments = {"-m", filePath};
-
-        CCWc ccwc = new CCWc();
-        FileCountResult result = ccwc.run(arguments);
-
-        String output = result.format();
-        
-        String[] parts = output.trim().split("\\s+");
-        int count = Integer.parseInt(parts[0]);
-
-        
-        assertEquals(36, count, "Expected character count not found");
-        assertTrue(parts[1].contains("test2.txt"), "Expected file name not found");
-    }
-
-    @Test
-    @DisplayName("Verifies that passing only a file produces the correct output")
-    void givenOnlyFileArgumentsWhenProcessingFileThenShouldOutputLineWordAndByteCountsAndFileName() {
-        String filePath = getTestFilePath("test.txt");
-        String[] arguments = {filePath};
-
-        CCWc ccwc = new CCWc();
-        FileCountResult result = ccwc.run(arguments);
-
-        String output = result.format();
-        
-        String[] parts = output.trim().split("\\s+");
-        int lineCount = Integer.parseInt(parts[0]);
-        int wordCount = Integer.parseInt(parts[1]);
-        int byteCount = Integer.parseInt(parts[2]);
-
-
-        assertEquals(7145, lineCount, "Expected line count not found");
-        assertEquals(58164, wordCount, "Expected word count not found");
-        assertEquals(342190, byteCount, "Expected word count not found");
-        assertTrue(parts[3].contains("test.txt"), "Expected file name not found");
-    }
-
-    @Test
-    @DisplayName("Verifies that passing an invalid flag and a file produces the correct output")
-    void givenInvalidFlagAndFileArgumentsWhenProcessingFileThenShouldOutputLineWordAndByteCountsAndFileName() {
-        String filePath = getTestFilePath("test.txt");
-        String[] arguments = {"-p", filePath};
-
-        CCWc ccwc = new CCWc();
-        FileCountResult result = ccwc.run(arguments);
-
-        String output = result.format();
-        
-        String[] parts = output.trim().split("\\s+");
-        int lineCount = Integer.parseInt(parts[0]);
-        int wordCount = Integer.parseInt(parts[1]);
-        int byteCount = Integer.parseInt(parts[2]);
-
-
-        assertEquals(7145, lineCount, "Expected line count not found");
-        assertEquals(58164, wordCount, "Expected word count not found");
-        assertEquals(342190, byteCount, "Expected word count not found");
-        assertTrue(parts[3].contains("test.txt"), "Expected file name not found");
-    }
-
-    @Test
-    @DisplayName("Passing -w flag and -m file should only output word count and not character count")
-    void givenWordFlagAndDashMFileThenShouldNotIncludeCharacterCount() throws IOException {
-         File file = new File("-m");
-        Files.writeString(file.toPath(), "hello world again");
+    @ParameterizedTest
+    @MethodSource("getFlagsAndCountsForFileArgument")
+    @DisplayName("Verifies main method outputs correct count and filename")
+    void givenFlagAndFileWhenMainRunsThenShouldPrintCorrectOutput(String flag, String expectedCount) {
+        String path = getTestFilePath("test.txt");
+        String[] args = new String[]{flag, path};
+        PrintStream originalOut = System.out;
+        ByteArrayOutputStream outContent = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(outContent, true, StandardCharsets.UTF_8));
 
         try {
-            String[] arguments = {"-w", "-m"};
-            CCWc ccwc = new CCWc();
-            FileCountResult result = ccwc.run(arguments);
-
-            String output = result.format();
+            CCWc.main(args);  
+            String output = outContent.toString(StandardCharsets.UTF_8);
             String[] parts = output.trim().split("\\s+");
 
+            assertEquals(expectedCount, parts[0]);
+            assertTrue(parts[parts.length - 1].endsWith("test.txt"));
+        } finally {
+            System.setOut(originalOut); 
+        }
+    }
+
+    private static Stream<Arguments> getFlagsAndCountsForFileArgument() {
+        return Stream.of(
+            Arguments.of("-c", "342190"),
+            Arguments.of("-l", "7145"),
+            Arguments.of("-w", "58164"),
+            Arguments.of("-m", "339292")
+      );
+    }
+
+    @Test
+    @DisplayName("Verifies that if input cannot be read an exception is thrown")
+    void givenNonExistentFileWhenParsingFileThenThrowsException() {
+        String nonExistentPath = "this_file_does_not_exist.txt";
+        String[] args = {"-l", nonExistentPath};
+
+        UncheckedIOException ex = assertThrows(UncheckedIOException.class, () -> {
+            ccwc.run(args);
+        });
+
+        assertTrue(ex.getCause() instanceof java.io.FileNotFoundException);
+        assertTrue(ex.getMessage().contains("Failed to read input"));
+    }
+
+    @Test
+    @DisplayName("Verifies that passing no flag arguments causes the default flags to be set") 
+    void givenOnlyFilenameArgumentWhenCountingThenShouldOutputLineWordAndByteCountsFollowedByFilename(){
+        String path = getTestFilePath("test.txt");
         
-            assertEquals(2, parts.length, "Expected one counter output and filename");
-            assertEquals(3, Integer.parseInt(parts[0]), "Expected word count of 3");
-            assertEquals("-m", parts[1], "Expected file name to be -m");
+        FileCountResult result = ccwc.run(new String[]{path});
+        
+        String[] parts = result.format().split(" ");
+        assertEquals("7145", parts[0]);
+        assertEquals("58164", parts[1]);
+        assertEquals("342190", parts[2]);
+        assertTrue(parts[3].endsWith("test.txt"));
+    }
+
+    @Test
+    @DisplayName("Verifies that when reading from standard input without any flag arguments, the default flags are used")
+    void givenStdinAndNoFlagsWhenMainRunsThenShouldOutputLineWordAndByteCountsFollowedByFilename() throws Exception {
+        String input = "word1 word2\nline2 😊\n";
+        
+        String output = captureMainOutput(new String[]{}, input);
+        
+        String[] parts = output.split(" ");
+        assertEquals("2", parts[0]);
+        assertEquals("4", parts[1]);
+        assertEquals("23", parts[2]);
+        assertEquals("-", parts[3]);   
+    }
+    
+    @ParameterizedTest
+    @MethodSource("getFlagsAndCountsForStandardInput")
+    @DisplayName("Verifies that reading from standard input with a flag argument works")
+    void givenStdinAndCountArgumentsWhenCountingThenShouldOuputFilenameAndCorrectCount(String flag, String expectedCount) throws Exception {
+        String input = "word1 word2\nline2 😊\n";
+        
+        String output = captureMainOutput(new String[]{flag}, input);
+        
+        String[] parts = output.split(" ");
+        assertEquals(expectedCount, parts[0]);
+        assertEquals("-", parts[1]);   
+    }
+
+    private static Stream<Arguments> getFlagsAndCountsForStandardInput() {
+        return Stream.of(
+            Arguments.of("-c", "23"),
+            Arguments.of("-l", "2"),
+            Arguments.of("-w", "4"),
+            Arguments.of("-m", "20")
+      );
+    }
+    private String captureMainOutput(String[] args, String stdinInput) throws Exception {
+        InputStream originalIn = System.in;
+        PrintStream originalOut = System.out;
+
+        try (ByteArrayInputStream in = new ByteArrayInputStream(stdinInput.getBytes(StandardCharsets.UTF_8));
+             ByteArrayOutputStream outBuffer = new ByteArrayOutputStream();
+             PrintStream ps = new PrintStream(outBuffer)) {
+
+            System.setIn(in);
+            System.setOut(ps);
+            
+            CCWc.main(args);
+            ps.flush();
+            return outBuffer.toString().trim();
 
         } finally {
-            file.delete(); 
+            System.setIn(originalIn);
+            System.setOut(originalOut);
         }
+    }
+
+    @Test
+    @DisplayName("Verifies that reading from an empty file outputs all counts as zero")
+    void givenEmptyFileAndAllFlagsWhenCountingThenShouldOutputAllCountsAsZeroAndFilename() {
+        String path = getTestFilePath("empty.txt");
+        
+        FileCountResult result = ccwc.run(new String[]{"-l", "-w", "-c", "-m", path});
+        
+        String[] parts = result.format().split(" ");
+        assertEquals("0", parts[0]);
+        assertEquals("0", parts[1]);
+        assertEquals("0", parts[2]);
+        assertEquals("0", parts[3]);
+        assertTrue(parts[4].endsWith("empty.txt"));
+    }
+
+    @Test
+    @DisplayName("Verifies that reading from a file that contains only whitespace outputs all counts as zero")
+    void givenWhitespaceOnlyFileAndAllFlagsWhenCountingThenShouldOutputAllCountsAsZeroAndFilename() {
+        String path = getTestFilePath("singlespace.txt");
+        
+        FileCountResult result = ccwc.run(new String[]{"-l", "-w", "-c", "-m", path});
+        
+        String[] parts = result.format().split(" ");
+        assertEquals("0", parts[0]);
+        assertEquals("0", parts[1]);
+        assertEquals("1", parts[2]);
+        assertEquals("1", parts[3]);
+        assertTrue(parts[4].endsWith("singlespace.txt"));
+    }
+
+    @Test
+    @DisplayName("Verifies that when reading from standard input with an invalid flag argument, it outputs a warning")
+    void givenStdinAndInvalidFlagWhenMainRunsThenShouldOutputLineWordAndByteCountsFollowedByFilename() throws Exception {
+        String input = "word1 word2\nline2 😊\n";
+        
+        String output = captureMainOutput(new String[]{"-z"}, input);
+        
+        assertTrue(output.contains("invalid option -- 'z'"));
+    }
+
+    @Test
+    @DisplayName("Verifies that when reading from a file with an invalid flag argument, it outputs a warning")
+    void givenFilenameAndInvalidFlagWhenMainRunsThenShouldOutputLineWordAndByteCountsFollowedByFilename() {
+        String path = getTestFilePath("test.txt");
+        PrintStream originalOut = System.out;
+        ByteArrayOutputStream outContent = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(outContent, true, StandardCharsets.UTF_8));
+        
+        try {
+            ccwc.run(new String[]{"-z", path});
+            String output = outContent.toString(StandardCharsets.UTF_8);
+            assertTrue(output.contains("invalid option -- 'z'"));
+        } finally {
+            System.setOut(originalOut); 
+        }
+    }
+
+    @Test
+    @DisplayName("Verifies that when reading from standard input with an incomplete flag argument, it sets the default flags")
+    void givenStdinAndIncompleteFlagWhenMainRunsThenShouldOutputLineWordAndByteCountsFollowedByFilename() throws Exception {
+        String input = "word1 word2\nline2 😊\n";
+        
+        String output = captureMainOutput(new String[]{"-"}, input);
+        
+        String[] parts = output.split(" ");
+        assertEquals("2", parts[0]);
+        assertEquals("4", parts[1]);
+        assertEquals("23", parts[2]);
+        assertEquals("-", parts[3]); 
     }
 }
