@@ -4,7 +4,7 @@ cc-which is a clone of the which command line tool written in Java.
 
 ## Usage
 
-To search $PATH for the a command:
+To search $PATH for a command:
 ```bash
 java -jar cc-which-*.jar the_command_to_search_for
 ```
