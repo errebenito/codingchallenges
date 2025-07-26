@@ -1,4 +1,4 @@
-package com.github.errebenito.codingchallenges.counters;
+package com.github.errebenito.codingchallenges.counter;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

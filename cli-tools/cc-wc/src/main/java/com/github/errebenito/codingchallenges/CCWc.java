@@ -1,7 +1,7 @@
 package com.github.errebenito.codingchallenges;
 
-import com.github.errebenito.codingchallenges.counters.CompositeCounter;
-import com.github.errebenito.codingchallenges.results.FileCountResult;
+import com.github.errebenito.codingchallenges.counter.CompositeCounter;
+import com.github.errebenito.codingchallenges.result.FileCountResult;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -28,7 +28,7 @@ public class CCWc {
                 inputFile = new File(arg);
                 break;
             }
-            
+
             for (int j = 1; j < arg.length(); j++) {
                 String option = String.valueOf(arg.charAt(j));
                 if (!validFlags.contains(option)) {

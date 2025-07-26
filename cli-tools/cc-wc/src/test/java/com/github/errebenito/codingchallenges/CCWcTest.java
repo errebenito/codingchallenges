@@ -22,7 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import com.github.errebenito.codingchallenges.results.FileCountResult;
+import com.github.errebenito.codingchallenges.result.FileCountResult;
 
 class CCWcTest {
     private final CCWc ccwc = new CCWc();
