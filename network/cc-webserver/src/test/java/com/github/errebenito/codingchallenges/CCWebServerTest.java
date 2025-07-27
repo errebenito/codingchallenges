@@ -1,0 +1,250 @@
+package com.github.errebenito.codingchallenges;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.io.UncheckedIOException;
+import java.net.Socket;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CCWebServerTest {
+
+    @Test
+    void testWebServerRespondsWithRequestedPath() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        executor.submit(() -> {
+            try {
+                new CCWebServer().start();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+
+        Thread.sleep(200);
+
+        try (Socket socket = new Socket("localhost", 8080);
+             PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
+             BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
+
+            writer.println("GET /test-path HTTP/1.1");
+            writer.println("Host: localhost");
+            writer.println("Connection: close");
+            writer.println(); 
+
+            StringBuilder response = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                response.append(line).append("\n");
+            }
+
+            assertTrue(response.toString().contains("Requested path: /test-path"), 
+                "Expected response to contain the requested path");
+            assertTrue(response.toString().contains("HTTP/1.1 200 OK"), 
+                "Expected response to contain the response headers");   
+            assertTrue(response.toString().contains("Content-Type: text/plain; charset=utf-8"), 
+                "Expected response to contain the response headers");
+            assertTrue(response.toString().contains("Content-Length: "), 
+                "Expected response to contain the response headers"); 
+            assertTrue(response.toString().contains("Connection: close"), 
+                "Expected response to contain the response headers");    
+            assertTrue(response.toString().contains(""), 
+                "Expected response to contain the response headers");                      
+
+        } finally {
+            executor.shutdown();
+            executor.awaitTermination(2, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void testRequestLineWithExactlyTwoPartsIsHandled() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        executor.submit(() -> {
+            try {
+                new CCWebServer().start();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+
+        Thread.sleep(200);
+
+        try (Socket socket = new Socket("localhost", 8080);
+            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
+            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
+
+            writer.println("GET /exactly-two");  
+            writer.println(); 
+
+            StringBuilder response = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                response.append(line).append("\n");
+            }
+
+            assertTrue(response.toString().contains("Requested path: /exactly-two"),
+                "Expected server to handle request line with exactly two parts");
+
+        } finally {
+            executor.shutdown();
+            executor.awaitTermination(2, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void testResponseHeadersAreSeparatedFromBodyByBlankLine() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        executor.submit(() -> {
+            try {
+                new CCWebServer().start();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+
+        Thread.sleep(200);
+
+        try (Socket socket = new Socket("localhost", 8080);
+            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
+            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
+
+            writer.println("GET /headers-test HTTP/1.1");
+            writer.println("Host: localhost");
+            writer.println("Connection: close");
+            writer.println(); 
+
+            List<String> lines = new ArrayList<>();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                lines.add(line);
+            }
+
+            int blankLineIndex = lines.indexOf("");
+            assertTrue(blankLineIndex > 0, "Expected a blank line separating headers and body");
+
+            String body = String.join("\n", lines.subList(blankLineIndex + 1, lines.size()));
+            assertTrue(body.contains("Requested path: /headers-test"),
+                "Expected body to contain the response message");
+
+        } finally {
+            executor.shutdown();
+            executor.awaitTermination(2, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void testMainMethodStartsServer() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        executor.submit(() -> {
+            try {
+                CCWebServer.main(new String[0]);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+
+        Thread.sleep(200);
+
+        try (Socket socket = new Socket("localhost", 8080);
+            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
+            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
+
+            writer.println("GET /main-test HTTP/1.1");
+            writer.println("Host: localhost");
+            writer.println("Connection: close");
+            writer.println();
+
+            StringBuilder response = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                response.append(line).append("\n");
+            }
+
+            assertTrue(response.toString().contains("Requested path: /main-test"),
+                "Expected server started via main() to respond correctly");
+
+        } finally {
+            executor.shutdown();
+            executor.awaitTermination(2, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void testEmptyRequestLineIsIgnored() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        executor.submit(() -> {
+            try {
+                new CCWebServer().start();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+
+        Thread.sleep(200);
+
+        try (Socket socket = new Socket("localhost", 8080);
+            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
+            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
+
+            writer.println(""); 
+            writer.println();   
+
+            StringBuilder response = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                response.append(line).append("\n");
+            }
+
+            assertFalse(response.toString().contains("Requested path"),
+                "Expected no response for empty request line");
+
+        } finally {
+            executor.shutdown();
+            executor.awaitTermination(2, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void testRequestLineWithLessThanTwoPartsIsIgnored() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        executor.submit(() -> {
+            try {
+                new CCWebServer().start();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+
+        Thread.sleep(200);
+
+        try (Socket socket = new Socket("localhost", 8080);
+            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
+            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
+
+            writer.println("ONLYONEPART"); 
+            writer.println();              
+
+            StringBuilder response = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                response.append(line).append("\n");
+            }
+
+            assertFalse(response.toString().contains("Requested path"),
+                "Expected no response for request line with less than two parts");
+
+        } finally {
+            executor.shutdown();
+            executor.awaitTermination(2, TimeUnit.SECONDS);
+        }
+    }
+}
