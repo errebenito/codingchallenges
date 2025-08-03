@@ -82,10 +82,10 @@
                 </dependencies>
                 <configuration>
                     <targetClasses>
-                        <param>com.github.errebenito.codingchallenges.WebServer*</param>
+                        <param>com.github.errebenito.codingchallenges.**</param>
                     </targetClasses>
                     <targetTests>
-                        <param>com.github.errebenito.codingchallenges.WebServerTest*</param>
+                        <param>com.github.errebenito.codingchallenges.*Test*</param>
                     </targetTests>
                     <outputFormats>
                         <outputFormat>xml</outputFormat>

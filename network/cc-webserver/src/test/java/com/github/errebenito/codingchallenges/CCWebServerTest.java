@@ -66,7 +66,7 @@ class CCWebServerTest {
     }
 
     @Test
-    void testRequestLineWithExactlyTwoPartsIsHandled() throws Exception {
+    void testRequestLineWithExactlyTwoPartsIsRejectedAsBadRequest() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         executor.submit(() -> {
             try {
@@ -91,8 +91,8 @@ class CCWebServerTest {
                 response.append(line).append("\n");
             }
 
-            assertTrue(response.toString().contains("Requested path: /exactly-two"),
-                "Expected server to handle request line with exactly two parts");
+            assertTrue(response.toString().contains("400 Bad Request"),
+                "Expected server to respond with 400 Bad Request for malformed request line");
 
         } finally {
             executor.shutdown();
@@ -119,6 +119,8 @@ class CCWebServerTest {
 
             writer.println("GET /headers-test HTTP/1.1");
             writer.println("Host: localhost");
+            writer.println("User-Agent: CustomClient/1.0");
+            writer.println("Accept: */*");            
             writer.println("Connection: close");
             writer.println(); 
 
@@ -242,6 +244,45 @@ class CCWebServerTest {
             assertFalse(response.toString().contains("Requested path"),
                 "Expected no response for request line with less than two parts");
 
+        } finally {
+            executor.shutdown();
+            executor.awaitTermination(2, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void testUserAgentHeaderIsReflectedInResponse() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        executor.submit(() -> {
+            try {
+                new CCWebServer().start();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+
+        Thread.sleep(200);
+
+        try (Socket socket = new Socket("localhost", 8080);
+            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
+            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
+
+            writer.println("GET /user-agent-test HTTP/1.1");
+            writer.println("Host: localhost");
+            writer.println("User-Agent: MutationTester/1.0");
+            writer.println("Connection: close");
+            writer.println();
+
+            StringBuilder response = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                response.append(line).append("\n");
+            }
+
+            assertTrue(response.toString().contains("Requested path: /user-agent-test"),
+                "Expected response to contain the requested path");
+            assertTrue(response.toString().contains("User-Agent: MutationTester/1.0"),
+                "Expected response to contain echoed User-Agent header");
         } finally {
             executor.shutdown();
             executor.awaitTermination(2, TimeUnit.SECONDS);

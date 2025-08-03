@@ -8,6 +8,9 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 
+import com.github.errebenito.codingchallenges.http.HttpRequest;
+import com.github.errebenito.codingchallenges.http.HttpResponse;
+
 public class CCWebServer {
     private ServerSocket serverSocket;
     private Socket clientSocket;
@@ -26,20 +29,20 @@ public class CCWebServer {
         out = new PrintWriter(clientSocket.getOutputStream(), true);
 
 
-        String request = in.readLine();
-        if (request != null && !request.isEmpty()) {
-            String[] parts = request.split(" ");
-            if (parts.length >= 2) {
-                String path = parts[1];
-                String body = "Requested path: " + path;
-            
-                out.println("HTTP/1.1 200 OK");
-                out.println("Content-Type: text/plain; charset=utf-8");
-                out.println("Content-Length: " + body.getBytes().length);
-                out.println("Connection: close");
-                out.println();
-                out.println(body);
+        try {
+            HttpRequest request = new HttpRequest(in);
+            StringBuilder body = new StringBuilder("Requested path: " + request.path);
+
+            String userAgent = request.getHeaders().get("User-Agent");
+            if (userAgent != null) {
+                body.append("\nUser-Agent: ").append(userAgent);
             }
+
+            HttpResponse response = new HttpResponse("HTTP/1.1 200 OK", body);
+            response.writeTo(out);
+        } catch (IOException e) {
+            HttpResponse response = new HttpResponse("HTTP/1.1 400 Bad Request", new StringBuilder("Malformed HTTP request"));
+            response.writeTo(out);
         }
         stop();
     }
