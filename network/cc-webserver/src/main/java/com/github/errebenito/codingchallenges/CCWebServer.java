@@ -1,12 +1,15 @@
 package com.github.errebenito.codingchallenges;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
 import com.github.errebenito.codingchallenges.http.HttpRequest;
 import com.github.errebenito.codingchallenges.http.HttpResponse;
@@ -31,19 +34,32 @@ public class CCWebServer {
 
         try {
             HttpRequest request = new HttpRequest(in);
-            StringBuilder body = new StringBuilder("Requested path: " + request.path);
+            String requestedPath = request.path.equals("/") ? "/index.html" : request.path;
 
-            String userAgent = request.getHeaders().get("User-Agent");
-            if (userAgent != null) {
-                body.append("\nUser-Agent: ").append(userAgent);
-            }
+            File rootDir = new File("/www"); 
+            File file = new File(rootDir, requestedPath);
+
+        if (file.exists() && file.isFile() && file.canRead()) {
+            String body = Files.readString(file.toPath(), StandardCharsets.UTF_8);
 
             HttpResponse response = new HttpResponse("HTTP/1.1 200 OK", body);
+            
+            response.setHeader("Content-Type", "text/html; charset=utf-8");
+            
+            String userAgent = request.getHeaders().get("User-Agent");
+            if (userAgent != null) {
+                response.setHeader("User-Agent", userAgent);
+            }
+            
             response.writeTo(out);
-        } catch (IOException e) {
-            HttpResponse response = new HttpResponse("HTTP/1.1 400 Bad Request", new StringBuilder("Malformed HTTP request"));
+        } else {
+            HttpResponse response = new HttpResponse("HTTP/1.1 404 Not Found", "Not Found");
             response.writeTo(out);
         }
+    } catch (IOException e) {
+        HttpResponse response = new HttpResponse("HTTP/1.1 400 Bad Request", "Malformed HTTP request");
+        response.writeTo(out);
+    }
         stop();
     }
 
