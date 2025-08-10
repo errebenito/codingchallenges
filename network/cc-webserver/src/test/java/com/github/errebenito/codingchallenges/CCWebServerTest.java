@@ -1,296 +1,202 @@
 package com.github.errebenito.codingchallenges;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.PrintWriter;
-import java.io.UncheckedIOException;
-import java.net.Socket;
-import java.util.ArrayList;
+import org.junit.jupiter.api.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.concurrent.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 class CCWebServerTest {
 
-    @Test
-    void testWebServerRespondsWithRequestedPath() throws Exception {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
+    private ExecutorService executor;
+    private CCWebServer server;
+    private int port = 0;
+
+    @BeforeEach
+    void startServer() throws Exception {
+        server = new CCWebServer(port);
+        executor = Executors.newSingleThreadExecutor();
         executor.submit(() -> {
             try {
-                new CCWebServer().start();
+                server.start();
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
         });
+        server.awaitStarted();
+    }
 
-        Thread.sleep(200);
-
-        try (Socket socket = new Socket("localhost", 8080);
-             PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
-             BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
-
-            writer.println("GET / HTTP/1.1");
-            writer.println("Host: localhost");
-            writer.println("User-Agent: MutationTester/1.0");
-            writer.println("Connection: close");
-            writer.println(); 
-
-            StringBuilder response = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                response.append(line).append("\n");
-            }
-
-            assertTrue(response.toString().contains("My web server served this page!"), 
-                "Expected response to contain the requested HTML");
-            assertTrue(response.toString().contains("HTTP/1.1 200 OK"), 
-                "Expected response to contain the response headers");   
-            assertTrue(response.toString().contains("Content-Type: text/html; charset=utf-8"), 
-                "Expected response to contain the response headers");
-                assertTrue(response.toString().contains("User-Agent: MutationTester/1.0"), 
-                "Expected response to contain the response headers");
-            assertTrue(response.toString().contains("Content-Length: "), 
-                "Expected response to contain the response headers"); 
-            assertTrue(response.toString().contains("Connection: close"), 
-                "Expected response to contain the response headers");    
-            assertTrue(response.toString().contains(""), 
-                "Expected response to contain the response headers");                      
-
-        } finally {
+    @AfterEach
+    void stopServer() throws Exception {
+        if (server != null) server.stop();
+        if (executor != null) {
             executor.shutdown();
             executor.awaitTermination(2, TimeUnit.SECONDS);
         }
     }
 
     @Test
-    void testRequestLineWithExactlyTwoPartsIsRejectedAsBadRequest() throws Exception {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.submit(() -> {
-            try {
-                new CCWebServer().start();
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        });
+    void testIndexServedOnRootRequest() throws Exception {
+        String response = sendRequest("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assertTrue(response.contains("200 OK"));
+        assertTrue(response.contains("<h1>Test Web Page</h1>"));
+    }
 
-        Thread.sleep(200);
+    @Test
+    void testIndexServedOnIndexHtmlRequest() throws Exception {
+        String response = sendRequest("GET /index.html HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assertTrue(response.contains("200 OK"));
+        assertTrue(response.contains("<p>My web server served this page!</p>"));
+    }
 
-        try (Socket socket = new Socket("localhost", 8080);
-            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
+    @Test
+    void testFileNotFoundReturns404() throws Exception {
+        String response = sendRequest("GET /nope.html HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assertTrue(response.contains("404 Not Found"));
+    }
 
-            writer.println("GET /exactly-two");  
-            writer.println(); 
+    @Test
+    void testMalformedRequestReturns400() throws Exception {
+        String response = sendRequest("INVALID REQUEST\r\n\r\n");
+        assertTrue(response.contains("400 Bad Request"));
+    }
 
-            StringBuilder response = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                response.append(line).append("\n");
-            }
+    @Test
+    void testMultipleClientsCanConnect() throws Exception {
+        Callable<String> client1 = () -> sendRequest("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        Callable<String> client2 = () -> sendRequest("GET /index.html HTTP/1.1\r\nHost: localhost\r\n\r\n");
 
-            assertTrue(response.toString().contains("400 Bad Request"),
-                "Expected server to respond with 400 Bad Request for malformed request line");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        List<Future<String>> results = pool.invokeAll(List.of(client1, client2));
+        for (Future<String> future : results) {
+            String response = future.get(1, TimeUnit.SECONDS);
+            assertTrue(response.contains("200 OK"));
+        }
+        pool.shutdown();
+    }
 
-        } finally {
-            executor.shutdown();
-            executor.awaitTermination(2, TimeUnit.SECONDS);
+    @Test
+    void testHandlesEmptyRequest() throws Exception {
+        String response = sendRequest("\r\n\r\n");
+        assertTrue(response.contains("400 Bad Request"));
+    }
+
+    @Test
+    void testHandlesRequestWithOnlyHeadersNoRequestLine() throws Exception {
+        String response = sendRequest("Host: localhost\r\nUser-Agent: test\r\n\r\n");
+        assertTrue(response.contains("400 Bad Request"));
+    }
+
+    @Test
+    void testValidRequestIncludesUserAgentHeaderInResponse() throws Exception {
+        String response = sendRequest("GET /index.html HTTP/1.1\r\nHost: localhost\r\nUser-Agent: test-client\r\n\r\n");
+        assertTrue(response.contains("User-Agent: test-client"));
+    }
+
+    @Test
+    void testRequestWithoutUserAgentDoesNotAddHeader() throws Exception {
+        String response = sendRequest("GET /index.html HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assertFalse(response.contains("User-Agent:"));
+    }
+
+    @Test
+    void testHandlesNewlineOnlySeparators() throws Exception {
+        String request = "GET /index.html HTTP/1.1\nHost: localhost\n\n";
+        String response = sendRequest(request);
+        assertTrue(response.contains("200 OK"));
+    }
+
+    @Test
+    void testReuseOfServerSocketPort() throws Exception {
+        stopServer();
+        startServer(); 
+        String response = sendRequest("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assertTrue(response.contains("200 OK"));
+    }
+
+    @Test
+    void testServerStartCompletesSuccessfully() throws Exception {
+        assertDoesNotThrow(() -> server.awaitStarted());
+    }
+
+    @Test
+    void testServerHandlesMultipleSequentialClients() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            String response = sendRequest("GET /index.html HTTP/1.1\r\nHost: localhost\r\n\r\n");
+            assertTrue(response.contains("200 OK"));
         }
     }
 
     @Test
-    void testResponseHeadersAreSeparatedFromBodyByBlankLine() throws Exception {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.submit(() -> {
-            try {
-                new CCWebServer().start();
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        });
-
-        Thread.sleep(200);
-
-        try (Socket socket = new Socket("localhost", 8080);
-            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
-
-            writer.println("GET / HTTP/1.1");
-            writer.println("Host: localhost");
-            writer.println("User-Agent: CustomClient/1.0");
-            writer.println("Accept: */*");            
-            writer.println("Connection: close");
-            writer.println(); 
-
-            List<String> lines = new ArrayList<>();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                lines.add(line);
-            }
-
-            int blankLineIndex = lines.indexOf("");
-            assertTrue(blankLineIndex > 0, "Expected a blank line separating headers and body");
-
-            String body = String.join("\n", lines.subList(blankLineIndex + 1, lines.size()));
-            assertTrue(body.contains("My web server served this page!"),
-                "Expected body to contain the response message");
-
-        } finally {
-            executor.shutdown();
-            executor.awaitTermination(2, TimeUnit.SECONDS);
-        }
+    void testShutdownBeforeStartIsSafe() throws Exception {
+        CCWebServer s = new CCWebServer();
+        assertDoesNotThrow(() -> s.stop());
     }
 
     @Test
-    void testMainMethodStartsServer() throws Exception {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.submit(() -> {
-            try {
-                CCWebServer.main(new String[0]);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        });
-
-        Thread.sleep(200);
-
-        try (Socket socket = new Socket("localhost", 8080);
-            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
-
-            writer.println("GET / HTTP/1.1");
-            writer.println("Host: localhost");
-            writer.println("Connection: close");
-            writer.println();
-
-            StringBuilder response = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                response.append(line).append("\n");
-            }
-
-            assertTrue(response.toString().contains("My web server served this page!"),
-                "Expected server started via main() to respond correctly");
-
-        } finally {
-            executor.shutdown();
-            executor.awaitTermination(2, TimeUnit.SECONDS);
-        }
+    void testRequestWithExtraHeadersStillWorks() throws Exception {
+        String response = sendRequest("""
+            GET /index.html HTTP/1.1\r
+            Host: localhost\r
+            User-Agent: test\r
+            X-Extra: value\r
+            \r
+            """);
+        assertTrue(response.contains("200 OK"));
     }
 
     @Test
-    void testEmptyRequestLineIsIgnored() throws Exception {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.submit(() -> {
-            try {
-                new CCWebServer().start();
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        });
-
-        Thread.sleep(200);
-
-        try (Socket socket = new Socket("localhost", 8080);
-            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
-
-            writer.println(""); 
-            writer.println();   
-
-            StringBuilder response = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                response.append(line).append("\n");
-            }
-
-            assertFalse(response.toString().contains("Requested path"),
-                "Expected no response for empty request line");
-
-        } finally {
-            executor.shutdown();
-            executor.awaitTermination(2, TimeUnit.SECONDS);
-        }
+    void testResponseHeadersAreCorrect() throws Exception {
+        String response = sendRequest("GET /index.html HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assertTrue(response.contains("Content-Length:"));
+        assertTrue(response.contains("Content-Type: text/html"));
+        assertTrue(response.contains("Connection: close"));
     }
 
     @Test
-    void testRequestLineWithLessThanTwoPartsIsIgnored() throws Exception {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.submit(() -> {
-            try {
-                new CCWebServer().start();
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        });
-
-        Thread.sleep(200);
-
-        try (Socket socket = new Socket("localhost", 8080);
-            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
-
-            writer.println("ONLYONEPART"); 
-            writer.println();              
-
-            StringBuilder response = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                response.append(line).append("\n");
-            }
-
-            assertFalse(response.toString().contains("Requested path"),
-                "Expected no response for request line with less than two parts");
-
-        } finally {
-            executor.shutdown();
-            executor.awaitTermination(2, TimeUnit.SECONDS);
-        }
+    void testHandlesRequestWithoutProtocol() throws Exception {
+        String response = sendRequest("GET /index.html\r\nHost: localhost\r\n\r\n");
+        assertTrue(response.contains("400 Bad Request"));
     }
 
     @Test
-    void testRequestNonExistentFileReturns404() throws Exception {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.submit(() -> {
-            try {
-                new CCWebServer().start();
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        });
+    void testHandlesRequestWithoutMethod() throws Exception {
+        String response = sendRequest("/index.html HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assertTrue(response.contains("400 Bad Request"));
+    }
 
-        Thread.sleep(200);
-
-        try (Socket socket = new Socket("localhost", 8080);
-            PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
-
-            writer.println("GET /thisdoesnotexist.html HTTP/1.1");
-            writer.println("Host: localhost");
-            writer.println("Connection: close");
-            writer.println();
-
-            StringBuilder response = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                response.append(line).append("\n");
-            }
-
-            String responseStr = response.toString();
-
-            assertTrue(responseStr.contains("HTTP/1.1 404 Not Found"),
-                "Expected response to contain HTTP 404 Not Found status");
-            assertTrue(responseStr.contains("Not Found"),
-                "Expected response body to contain 'Not Found' message");
-
-        } finally {
-            executor.shutdown();
-            executor.awaitTermination(2, TimeUnit.SECONDS);
+    @Test
+    void testConcurrentConnectionsDoNotInterfere() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        Callable<String> r = () -> sendRequest("GET /index.html HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        List<Future<String>> results = pool.invokeAll(List.of(r, r, r));
+        for (Future<String> result : results) {
+            assertTrue(result.get().contains("200 OK"));
         }
+        pool.shutdown();
+    }
+
+    @Test
+    void testMalformedHeadersDoNotCrashServer() throws Exception {
+        String response = sendRequest("GET /index.html HTTP/1.1\r\nX:::::::bad\r\n\r\n");
+        assertTrue(response.contains("200 OK")); 
+    }
+
+    private String sendRequest(String rawRequest) throws IOException {
+        Socket socket = new Socket("localhost", server.getPort());
+        OutputStream out = socket.getOutputStream();
+        out.write(rawRequest.getBytes(StandardCharsets.UTF_8));
+        out.flush();
+
+        BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+        StringBuilder response = new StringBuilder();
+        String line;
+        while ((line = in.readLine()) != null) {
+            response.append(line).append("\n");
+        }
+        socket.close();
+        return response.toString();
     }
 }

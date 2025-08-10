@@ -1,8 +1,7 @@
 package com.github.errebenito.codingchallenges.http;
 
-import java.io.BufferedReader;
-import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public class HttpRequest {
@@ -11,38 +10,44 @@ public class HttpRequest {
     public final String protocol;
     public final Map<String, String> headers;
 
-    public HttpRequest(BufferedReader in) throws IOException {
-        String requestLine = in.readLine();
-        if (requestLine == null || requestLine.isEmpty()) {
-            throw new IOException("Empty request");
+    private HttpRequest(String method, String path, String protocol, Map<String, String> headers) {
+        this.method = method;
+        this.path = path;
+        this.protocol = protocol;
+        this.headers = headers;
+    }
+
+    public static HttpRequest fromLines(List<String> lines) throws IllegalArgumentException {
+        if (lines == null || lines.isEmpty()) {
+            throw new IllegalArgumentException("Empty request lines");
         }
 
+        String requestLine = lines.get(0);
         String[] parts = requestLine.split(" ");
         if (parts.length < 3) {
-            throw new IOException("Malformed request line");
+            throw new IllegalArgumentException("Malformed request line");
         }
 
-        this.method = parts[0];
-        this.path = parts[1];
-        this.protocol = parts[2];
-        this.headers = new LinkedHashMap<>();
+        String method = parts[0];
+        String path = parts[1];
+        String protocol = parts[2];
 
-        String line;
-        while ((line = in.readLine()) != null && !line.isEmpty()) {
-            addHeaderIfPresent(line);
+        Map<String, String> headers = new LinkedHashMap<>();
+        for (int i = 1; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (line.isEmpty()) break;
+            int colonIndex = line.indexOf(":");
+            if (colonIndex != -1) {
+                String name = line.substring(0, colonIndex).trim();
+                String value = line.substring(colonIndex + 1).trim();
+                headers.put(name, value);
+            }
         }
+
+        return new HttpRequest(method, path, protocol, headers);
     }
 
     public Map<String, String> getHeaders() {
         return headers;
-    }
-
-    private void addHeaderIfPresent(String line) {
-        int colonIndex = line.indexOf(":");
-        if (colonIndex != -1) {
-            String name = line.substring(0, colonIndex).trim();
-            String value = line.substring(colonIndex + 1).trim();
-            headers.put(name, value);
-        }
     }
 }

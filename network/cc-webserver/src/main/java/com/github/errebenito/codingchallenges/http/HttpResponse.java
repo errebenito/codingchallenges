@@ -1,6 +1,6 @@
 package com.github.errebenito.codingchallenges.http;
 
-import java.io.PrintWriter;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -22,10 +22,13 @@ public class HttpResponse {
         headers.put(name, value);
     }
 
-    public void writeTo(PrintWriter out) {
-        out.println(statusLine);
-        headers.forEach((k, v) -> out.println(k + ": " + v));
-        out.println(); 
-        out.println(body);
+    public ByteBuffer toByteBuffer() {
+        StringBuilder sb = new StringBuilder();
+        sb.append(statusLine).append("\r\n");
+        headers.forEach((k, v) -> sb.append(k).append(": ").append(v).append("\r\n"));
+        sb.append("\r\n");
+        sb.append(body);
+        byte[] bytes = sb.toString().getBytes(StandardCharsets.UTF_8);
+        return ByteBuffer.wrap(bytes);
     }
 }
