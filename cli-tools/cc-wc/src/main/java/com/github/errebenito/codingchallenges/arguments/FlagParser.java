@@ -9,7 +9,7 @@ public class FlagParser {
 
     public CliArguments parse(String[] args) {
         Set<String> flags = new HashSet<>();
-        File inputFile = new File("-"); // default to stdin
+        File inputFile = new File("-"); 
 
         for (String arg : args) {
             if (arg.equals("-")) {
