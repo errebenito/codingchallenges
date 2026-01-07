@@ -1,257 +1,150 @@
 package com.github.errebenito.codingchallenges;
 
+import com.github.errebenito.codingchallenges.http.HttpConnection;
 import com.github.errebenito.codingchallenges.http.HttpRequest;
 import com.github.errebenito.codingchallenges.http.HttpResponse;
 
 import java.io.File;
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.nio.ByteBuffer;
 import java.nio.channels.*;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.*;
-import java.util.concurrent.CountDownLatch;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class CCWebServer {
-    private static final Charset CHARSET = StandardCharsets.UTF_8;
 
-    private ServerSocketChannel serverSocketChannel;
+    private final int port;
+    private final File rootDir;
+    private ServerSocketChannel serverChannel;
     private Selector selector;
     private volatile boolean running = false;
-    private volatile Throwable startupError;
-    private final CountDownLatch startedLatch = new CountDownLatch(1);
 
-    @SuppressWarnings("unused")
-    private final int port;
+    Logger logger = LoggerFactory.getLogger(CCWebServer.class);
 
-    static class IOBuffers {
-        ByteBuffer readBuffer = ByteBuffer.allocate(8192);
-        Queue<ByteBuffer> writeQueue = new LinkedList<>();
-        StringBuilder requestBuilder = new StringBuilder();
-    }
-
-    private final Map<SocketChannel, IOBuffers> clientBuffers = new HashMap<>();
-
-    private final File rootDir = new File("/www");
-
-    public CCWebServer() {
-        this(8080);
-    }
-
-    public CCWebServer(int port) {
-       this.port = port;
-    }
-
-    public int getPort() {
-        if (serverSocketChannel != null && serverSocketChannel.socket().isBound()) {
-            return serverSocketChannel.socket().getLocalPort();
-        }
-        return -1;
+    public CCWebServer(int port, File rootDir) {
+        this.port = port;
+        this.rootDir = rootDir;
     }
 
     public void start() throws IOException {
-        try {
+        selector = Selector.open();
+        serverChannel = ServerSocketChannel.open();
+        serverChannel.configureBlocking(false);
+        serverChannel.bind(new InetSocketAddress(port));
+        serverChannel.register(selector, SelectionKey.OP_ACCEPT);
 
-            selector = Selector.open();
-            
-            serverSocketChannel = ServerSocketChannel.open();
-            serverSocketChannel.socket().setReuseAddress(true);
-            serverSocketChannel.configureBlocking(false);
-            serverSocketChannel.bind(new InetSocketAddress(port));
-            serverSocketChannel.register(selector, SelectionKey.OP_ACCEPT);
+        running = true;
 
-            running = true;
+        while (running) {
+            selector.select();
+            Iterator<SelectionKey> it = selector.selectedKeys().iterator();
 
-            startedLatch.countDown();
-            
-            while (running) {
-                selector.select();
+            while (it.hasNext()) {
+                SelectionKey key = it.next();
+                it.remove();
 
-                Iterator<SelectionKey> keys = selector.selectedKeys().iterator();
+                if (!key.isValid()) continue;
 
-                while (keys.hasNext()) {
-                    SelectionKey key = keys.next();
-                    keys.remove();
-
-                    if (!key.isValid()) continue;
-
-                    if (key.isAcceptable()) {
-                        accept(key);
-                    } else if (key.isReadable()) {
-                        read(key);
-                    } else if (key.isWritable()) {
-                        write(key);
-                    }
+                try {
+                    if (key.isAcceptable()) accept(key);
+                    else if (key.isReadable()) read(key);
+                    else if (key.isWritable()) write(key);
+                } catch (IOException e) {
+                    closeClient(key);
                 }
             }
-        } catch (Throwable t) {
-            startupError = t;
-            startedLatch.countDown(); 
-        } finally {
-            closeAllClients();
-            if (serverSocketChannel != null && serverSocketChannel.isOpen()) {
-                try { serverSocketChannel.close(); } catch (IOException ignored) {}
-            }
-            if (selector != null && selector.isOpen()) {
-                try { selector.close(); } catch (IOException ignored) {}
-            }
-        }    
+        }
+
+        stopServer();
     }
 
-    public void stop() throws IOException, InterruptedException {
+    public void stop() throws IOException {
         running = false;
-        if (selector != null) {
-            selector.wakeup(); 
-        }
-    }
-
-    public void awaitStarted() throws InterruptedException {
-        startedLatch.await();
-        if (startupError != null) {
-            throw new IllegalStateException("Server failed to start", startupError);
-        }
-    }
-
-    private void closeAllClients() {
-        for (SocketChannel clientChannel : clientBuffers.keySet()) {
-            try {
-                clientChannel.close();
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        }
-        clientBuffers.clear();
+        selector.wakeup();
     }
 
     private void accept(SelectionKey key) throws IOException {
-        ServerSocketChannel serverChannel = (ServerSocketChannel) key.channel();
-        SocketChannel clientChannel = serverChannel.accept();
-
-        clientChannel.configureBlocking(false);
-        clientChannel.register(selector, SelectionKey.OP_READ);
-        System.out.println("Accepted new client: " + clientChannel);
-        clientBuffers.put(clientChannel, new IOBuffers());
+        ServerSocketChannel server = (ServerSocketChannel) key.channel();
+        SocketChannel client = server.accept();
+        client.configureBlocking(false);
+        SelectionKey clientKey = client.register(selector, SelectionKey.OP_READ);
+        clientKey.attach(new HttpConnection(client));
     }
 
-    private void read(SelectionKey key) {
-        SocketChannel clientChannel = (SocketChannel) key.channel();
-        System.out.println("Reading from client: " + clientChannel);
-        IOBuffers state = clientBuffers.get(clientChannel);
-
-        try {
-            int bytesRead = clientChannel.read(state.readBuffer);
-            if (bytesRead == -1) {
-                closeClient(clientChannel);
-                return;
-            }
-
-            state.readBuffer.flip();
-            state.requestBuilder.append(CHARSET.decode(state.readBuffer));
-            state.readBuffer.compact();
-
-            String requestData = state.requestBuilder.toString();
-
-            if (requestData.contains("\r\n\r\n") || requestData.contains("\n\n")) {
-                String headersPart = requestData.split("\r\n\r\n|\n\n", 2)[0];
-                List<String> lines = Arrays.asList(headersPart.split("\\r?\\n"));
-
-                try {
-                    HttpRequest request = HttpRequest.fromLines(lines);
-
-                    ByteBuffer responseBuffer = buildResponseBuffer(request);
-                    state.writeQueue.add(responseBuffer);
-                    System.out.println("Enqueued response to client: " + clientChannel + " size: " + state.writeQueue.size());
-                    key.interestOps(SelectionKey.OP_WRITE);
-                } catch (IllegalArgumentException e) {
-                    ByteBuffer responseBuffer = buildErrorResponse("HTTP/1.1 400 Bad Request", "Malformed HTTP request");
-                    state.writeQueue.add(responseBuffer);
-                    System.out.println("Enqueued error response to client: " + clientChannel + " size: " + state.writeQueue.size());
-                    key.interestOps(SelectionKey.OP_WRITE);
-                }
-                state.requestBuilder.setLength(0);
-            }
-            state.readBuffer.compact();
-
-        } catch (IOException e) {
-            e.printStackTrace();
-            closeClient(clientChannel);
+    private void read(SelectionKey key) throws IOException {
+        HttpConnection conn = (HttpConnection) key.attachment();
+        boolean closed = conn.read();
+        if (closed) {
+            closeClient(key);
+            return;
         }
+
+        Optional<HttpRequest> requestOpt = conn.parseRequest();
+        requestOpt.ifPresent(req -> {
+            HttpResponse response = handleRequest(req);
+            conn.queueResponse(response);
+            key.interestOps(SelectionKey.OP_WRITE);
+        });
     }
 
-    private void write(SelectionKey key) {
-        SocketChannel clientChannel = (SocketChannel) key.channel();
-        System.out.println("Writing to client: " + clientChannel);
-        IOBuffers state = clientBuffers.get(clientChannel);
-
-        try {
-            if (state == null) {
-                System.out.println("No state for client, cancelling key and closing: " + clientChannel);
-                key.cancel();
-                try { clientChannel.close(); } catch (IOException ignore) {}
-                return;
-            }
-
-            while (!state.writeQueue.isEmpty()) {
-                ByteBuffer buf = state.writeQueue.peek();
-                clientChannel.write(buf);
-                System.out.println("Wrote " + (buf.position()) + " bytes to client: " + clientChannel + " remaining: " + buf.remaining());
-                if (buf.hasRemaining()) {
-                    key.interestOps(SelectionKey.OP_WRITE);
-                    return;
-                }
-                state.writeQueue.poll();
-            }
-
-            try {
-                clientChannel.socket().shutdownOutput();
-            } catch (IOException ignored) {}
-            key.cancel();
-            closeClient(clientChannel);
-
-        } catch (IOException e) {
-            e.printStackTrace();
-            closeClient(clientChannel);
-        }
+    private void write(SelectionKey key) throws IOException {
+        HttpConnection conn = (HttpConnection) key.attachment();
+        boolean done = conn.write();
+        if (done) closeClient(key);
     }
 
-    private void closeClient(SocketChannel clientChannel) {
-        try {
-            clientBuffers.remove(clientChannel);
-            clientChannel.close();
-        } catch (IOException e) {
-        }
-    }
-    
-    private ByteBuffer buildResponseBuffer(HttpRequest request) throws IOException {
-        String requestedPath = request.path.equals("/") ? "/index.html" : request.path;
-
-        File file = new File(rootDir, requestedPath);
-
-        HttpResponse response;
+    private HttpResponse handleRequest(HttpRequest request) {
+        String path = request.path.equals("/") ? "/index.html" : request.path;
+        File file = new File(rootDir, path);
 
         if (file.exists() && file.isFile() && file.canRead()) {
-            String body = Files.readString(file.toPath(), StandardCharsets.UTF_8);
-            response = new HttpResponse("HTTP/1.1 200 OK", body);
-            response.setHeader("Content-Type", "text/html; charset=utf-8");
-            String userAgent = request.getHeaders().get("User-Agent");
-            if (userAgent != null) {
-                response.setHeader("User-Agent", userAgent);
+            try {
+                String body = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+                HttpResponse res = new HttpResponse("HTTP/1.1 200 OK", body);
+                res.setHeader("Content-Type", "text/html; charset=utf-8");
+                return res;
+            } catch (IOException e) {
+                return new HttpResponse("HTTP/1.1 500 Internal Server Error", "Error reading file");
             }
         } else {
-            response = new HttpResponse("HTTP/1.1 404 Not Found", "Not Found");
+            return new HttpResponse("HTTP/1.1 404 Not Found", "File not found");
         }
-
-        return response.toByteBuffer();
     }
 
-    private ByteBuffer buildErrorResponse(String statusLine, String body) {
-        HttpResponse response = new HttpResponse(statusLine, body);
-        return response.toByteBuffer();
+    private void closeClient(SelectionKey key) {
+        try {
+            key.cancel();
+            SocketChannel sc = (SocketChannel) key.channel();
+            sc.close();
+        } catch (IOException e) {
+            logger.error("Error closing client", e);
+        }
+    }
+
+    private void stopServer() {
+        try {
+            for (SelectionKey key : selector.keys()) {
+                Channel c = key.channel();
+                if (c instanceof SocketChannel) c.close();
+            }
+            serverChannel.close();
+            selector.close();
+        } catch (IOException e) {
+            logger.error("Error stopping server", e);
+        }
+    }
+
+    public int getPort() {
+        return serverChannel.socket().getLocalPort();
     }
 
     public static void main(String[] args) throws IOException {
-        new CCWebServer(0).start();
+        File root = new File("www");
+        CCWebServer server = new CCWebServer(8080, root);
+        server.start();
     }
 }
